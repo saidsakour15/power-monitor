@@ -1,0 +1,130 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Top-Ups</h1>
+      <p>Record every token you load. Its time decides whether the units count toward the day or night period.</p>
+    </div>
+  </div>
+
+  <div class="layout">
+    <section class="card" aria-labelledby="tu-title">
+      <div class="card-header">
+        <div><h2 id="tu-title">{{ editingId() ? 'Edit top-up' : 'New top-up' }}</h2><p>Date, time, amount paid and units added are required.</p></div>
+        @if (editingId()) { <button class="btn btn-ghost btn-sm" type="button" (click)="reset()">Cancel edit</button> }
+      </div>
+      <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+        <div class="entry">
+          <div class="field">
+            <label for="tu_date">Date</label>
+            <input id="tu_date" class="input" type="date" formControlName="topup_date" [max]="today" required />
+          </div>
+          <div class="field">
+            <label for="tu_time">Time loaded</label>
+            <input id="tu_time" class="input" type="time" formControlName="topup_time" required />
+            @if (form.controls.topup_time.invalid && form.controls.topup_time.touched) { <span class="error">Enter a time as hh:mm</span> }
+          </div>
+          <div class="field">
+            <label for="tu_method">Paid via</label>
+            <select id="tu_method" class="input" formControlName="method">
+              @for (m of methods; track m) { <option [value]="m">{{ m }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="tu_amount">Amount paid</label>
+            <div class="input-unit">
+              <input id="tu_amount" class="input num" type="number" inputmode="decimal" step="any" min="0" formControlName="amount_paid" placeholder="e.g. 20000" required />
+              <span>{{ data.settings().currency }}</span>
+            </div>
+            @if (form.controls.amount_paid.invalid && form.controls.amount_paid.touched) { <span class="error">Enter the amount paid</span> }
+          </div>
+          <div class="field">
+            <label for="tu_units">Units added</label>
+            <div class="input-unit">
+              <input id="tu_units" class="input num" type="number" inputmode="decimal" step="0.01" min="0.01" formControlName="units_added" placeholder="e.g. 56.02" required />
+              <span>kWh</span>
+            </div>
+            @if (form.controls.units_added.invalid && form.controls.units_added.touched) { <span class="error">Enter the units on the token receipt</span> }
+          </div>
+          <div class="field">
+            <label for="tu_token">Token / receipt no. <span class="muted">(optional)</span></label>
+            <input id="tu_token" class="input" type="text" formControlName="token_ref" maxlength="60" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field" style="margin-top:16px">
+          <label for="tu_remarks">Remarks <span class="muted">(optional)</span></label>
+          <input id="tu_remarks" class="input" type="text" formControlName="remarks" maxlength="500" />
+        </div>
+
+        @if (placement(); as p) {
+          <div class="alert alert-info placed" aria-live="polite">
+            <app-icon name="clock" [size]="18" />
+            <span>Counted in the <b>{{ p.period === 'day' ? 'day (08:30–16:30)' : 'night (16:30–08:30)' }}</b> period of
+              <b>{{ p.logDate | day: 'long' }}</b>
+              @if (pricePreview()) { · {{ pricePreview()! | num }} {{ data.settings().currency }}/kWh }
+            </span>
+          </div>
+        }
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" [disabled]="saving()">
+            <app-icon name="check" [size]="18" />{{ saving() ? 'Saving…' : editingId() ? 'Update top-up' : 'Record top-up' }}
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <aside class="card" aria-labelledby="sum-title">
+      <div class="card-header"><div><h2 id="sum-title">Summary</h2><p>All top-ups to date</p></div></div>
+      <div class="stats">
+        <div class="stat"><span>Top-ups recorded</span><b class="num">{{ totals().count }}</b></div>
+        <div class="stat"><span>Units bought</span><b class="num">{{ totals().units | num }} kWh</b></div>
+        <div class="stat"><span>Amount paid</span><b class="num">{{ totals().paid | num: 0 }} {{ data.settings().currency }}</b></div>
+        <div class="stat"><span>Average price</span><b class="num">{{ data.tariff() | num }} {{ data.settings().currency }}/kWh</b></div>
+        <div class="stat"><span>Last top-up</span><b>{{ totals().last | day }}</b></div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="card">
+    <div class="card-header">
+      <div><h2>History</h2><p>Newest first</p></div>
+      <button class="btn btn-outline" type="button" (click)="exportCsv()" [disabled]="!rows().length"><app-icon name="download" [size]="18" />Export CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Date</th><th>Time</th><th class="r">Amount ({{ data.settings().currency }})</th><th class="r">Units (kWh)</th><th class="r">Price/kWh</th>
+            <th>Counted in</th><th>Period</th><th>Token / receipt</th><th>Method</th><th class="r"><span class="sr-only">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          @for (t of rows(); track t.id) {
+            <tr>
+              <td><strong>{{ t.topup_date | day }}</strong></td>
+              <td class="num">{{ t.topup_time }}</td>
+              <td class="r num">{{ t.amount_paid | num: 0 }}</td>
+              <td class="r num"><strong>+{{ t.units_added | num }}</strong></td>
+              <td class="r num">{{ t.price | num }}</td>
+              <td>{{ t.logDate | day }}</td>
+              <td><span class="badge" [class.badge-warning]="t.period === 'day'" [class.badge-info]="t.period === 'night'">{{ t.period === 'day' ? 'Day' : 'Night' }}</span></td>
+              <td class="token">{{ t.token_ref || '—' }}</td>
+              <td>{{ t.method || '—' }}</td>
+              <td>
+                <div class="actions">
+                  @if (confirmDelete() === t.id) {
+                    <button class="btn btn-danger btn-sm" type="button" (click)="remove(t.id!)">Delete</button>
+                    <button class="btn btn-ghost btn-sm" type="button" (click)="confirmDelete.set(null)">Cancel</button>
+                  } @else {
+                    <button class="btn btn-ghost btn-icon btn-sm" type="button" (click)="edit(t)" [attr.aria-label]="'Edit top-up of ' + t.topup_date"><app-icon name="edit" [size]="16" /></button>
+                    <button class="btn btn-ghost btn-icon btn-sm" type="button" (click)="confirmDelete.set(t.id!)" [attr.aria-label]="'Delete top-up of ' + t.topup_date"><app-icon name="trash" [size]="16" /></button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="10" class="empty">No top-ups recorded yet.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>

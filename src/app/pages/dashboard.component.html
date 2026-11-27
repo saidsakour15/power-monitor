@@ -1,0 +1,216 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Dashboard</h1>
+      <p>Welcome back, {{ firstName() }} — here's how your meter is doing.</p>
+    </div>
+    @if (data.balance(); as b) {
+      <p class="muted last">Last reading: <strong>{{ b.at.slice(0, 10) | day: 'long' }}, {{ b.at.slice(11) }}</strong></p>
+    }
+  </div>
+
+  @if (lowBalance()) {
+    <div class="alert alert-danger" role="alert">
+      <app-icon name="alert" />
+      <div><strong>Low balance.</strong> About {{ data.balance()!.balance | num }} kWh left
+        @if (daysLeft() !== null) { (≈ {{ daysLeft()! | num: 1 }} days) } — top up soon.
+        <a routerLink="/topups">Record a top-up</a></div>
+    </div>
+  }
+  @if (checkDays()) {
+    <div class="alert alert-warning" role="alert">
+      <app-icon name="alert" />
+      <div><strong>{{ checkDays() }} {{ checkDays() === 1 ? 'day needs' : 'days need' }} checking.</strong>
+        The balance went up with no top-up recorded — a top-up may be missing or a reading mistyped.
+        <a routerLink="/readings">Review the daily log</a></div>
+    </div>
+  }
+
+  @if (data.loaded() && !data.readings().length) {
+    <section class="card welcome">
+      <span class="icon-tile tile-green"><app-icon name="bolt" [size]="22" /></span>
+      <div>
+        <h2>Start tracking in under a minute</h2>
+        <ol>
+          <li>Check your facility, tariff and alert levels in <a routerLink="/settings">Settings</a>.</li>
+          <li>Each day, enter the remaining balance shown on the meter at <b>08:30</b> and <b>16:30</b>.</li>
+          <li>Whenever you load a token, record it under <a routerLink="/topups">Top-Ups</a>.</li>
+        </ol>
+        <a class="btn btn-primary" routerLink="/readings"><app-icon name="plus" [size]="18" />Add first reading</a>
+      </div>
+    </section>
+  }
+
+  <!-- KPI cards -->
+  <section class="kpis" aria-label="Key figures">
+    <article class="card kpi">
+      <div class="kpi-top">
+        <div><h3>Current Balance</h3><p class="value num">{{ data.balance()?.balance ?? null | num }}<small> kWh</small></p></div>
+        <span class="icon-tile" [class.tile-red]="lowBalance()" [class.tile-blue]="!lowBalance()"><app-icon name="gauge" /></span>
+      </div>
+      <p class="delta">
+        @if (daysLeft() !== null) { <span [class.bad]="lowBalance()" [class.neutral]="!lowBalance()">≈ {{ daysLeft()! | num: 1 }} days</span> of power left }
+        @else { <span class="neutral">Add readings to estimate</span> }
+      </p>
+      <app-sparkline [values]="spark().balance" color="var(--color-chart-balance)" />
+    </article>
+
+    <article class="card kpi">
+      <div class="kpi-top">
+        <div><h3>Avg Daily Use (7d)</h3><p class="value num">{{ avg7() | num }}<small> kWh</small></p></div>
+        <span class="icon-tile tile-green"><app-icon name="activity" /></span>
+      </div>
+      <p class="delta">
+        @if (avgChange() !== null) {
+          <span [class.bad]="avgChange()! > 0" [class.good]="avgChange()! <= 0">
+            <app-icon [name]="avgChange()! > 0 ? 'trend-up' : 'trend-down'" [size]="16" />
+            {{ avgChange()! > 0 ? '+' : '−' }}{{ abs(avgChange()!) | num: 1 }}%</span> vs previous 7 days
+        } @else { <span class="neutral">Needs two weeks of data</span> }
+      </p>
+      <app-sparkline [values]="spark().total" color="var(--color-chart-total)" />
+    </article>
+
+    <article class="card kpi">
+      <div class="kpi-top">
+        <div><h3>Used This Month</h3><p class="value num">{{ usedThisMonth() | num }}<small> kWh</small></p></div>
+        <span class="icon-tile tile-amber"><app-icon name="bolt" /></span>
+      </div>
+      <p class="delta">
+        @if (usedChange() !== null) {
+          <span [class.bad]="usedChange()! > 0" [class.good]="usedChange()! <= 0">
+            <app-icon [name]="usedChange()! > 0 ? 'trend-up' : 'trend-down'" [size]="16" />
+            {{ usedChange()! > 0 ? '+' : '−' }}{{ abs(usedChange()!) | num: 1 }}%</span> vs same days last month
+        } @else { <span class="neutral">{{ thisMonth | day: 'month' }}</span> }
+      </p>
+      <app-sparkline [values]="spark().total" color="var(--color-chart-day)" />
+    </article>
+
+    <article class="card kpi">
+      <div class="kpi-top">
+        <div><h3>Spent This Month</h3><p class="value num">{{ spentThisMonth() | num: 0 }}<small> {{ data.settings().currency }}</small></p></div>
+        <span class="icon-tile tile-blue"><app-icon name="cash" /></span>
+      </div>
+      <p class="delta">
+        @if (spentChange() !== null) {
+          <span [class.bad]="spentChange()! > 0" [class.good]="spentChange()! <= 0">
+            <app-icon [name]="spentChange()! > 0 ? 'trend-up' : 'trend-down'" [size]="16" />
+            {{ spentChange()! > 0 ? '+' : '−' }}{{ abs(spentChange()!) | num: 1 }}%</span> vs last month
+        } @else { <span class="neutral">Tariff {{ data.tariff() | num }} {{ data.settings().currency }}/kWh</span> }
+      </p>
+      <app-sparkline [values]="spark().cost" color="var(--color-chart-night)" />
+    </article>
+  </section>
+
+  <!-- Overview + side column -->
+  <section class="grid-main">
+    <article class="card overview">
+      <div class="card-header">
+        <div><h2>Overview</h2><p>Daily consumption for the last {{ range() }} days</p></div>
+        <div class="controls">
+          <div class="tabs" role="tablist" aria-label="Chart view">
+            @for (v of views; track v.id) {
+              <button type="button" role="tab" [attr.aria-selected]="view() === v.id" (click)="view.set(v.id)">{{ v.label }}</button>
+            }
+          </div>
+          <label class="sr-only" for="range">Range</label>
+          <select id="range" class="input range" [value]="range()" (change)="range.set(+$any($event.target).value)">
+            <option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option>
+          </select>
+        </div>
+      </div>
+      <app-chart [labels]="chartLabels()" [series]="chartSeries()" [type]="view() === 'split' ? 'bar' : 'line'" [height]="320"
+                 [ariaLabel]="'Daily electricity chart, ' + view()" />
+    </article>
+
+    <div class="side">
+      <article class="card">
+        <div class="card-header"><div><h2>Day vs Night</h2><p>Share of use, last 30 days</p></div></div>
+        <app-donut [slices]="[
+            { label: 'Day 08:30–16:30', value: split().day, color: 'var(--color-chart-day)' },
+            { label: 'Night 16:30–08:30', value: split().night, color: 'var(--color-chart-night)' }]"
+          [centerValue]="(split().total | num: 1)" centerLabel="kWh" />
+      </article>
+
+      <article class="card">
+        <div class="card-header"><div><h2>Meter Health</h2><p>Against your alert levels</p></div></div>
+        <div class="meters">
+          <div class="meter">
+            <div class="meter-row"><span>Latest 24 h use</span><b class="num">{{ latestTotal()?.total ?? null | num }} / {{ data.settings().high_usage_kwh | num: 0 }} kWh</b></div>
+            <div class="progress" role="progressbar" aria-label="Latest daily use against high-usage limit"
+                 [attr.aria-valuenow]="pct(((latestTotal()?.total ?? 0) / data.settings().high_usage_kwh) * 100) | num: 0" aria-valuemin="0" aria-valuemax="100">
+              <span [style.width.%]="pct(((latestTotal()?.total ?? 0) / data.settings().high_usage_kwh) * 100)"
+                    [style.background]="(latestTotal()?.total ?? 0) > data.settings().high_usage_kwh ? 'var(--color-warning-solid)' : 'var(--color-chart-total)'"></span>
+            </div>
+            <div class="meter-foot"><span>{{ latestTotal()?.date ?? null | day }}</span><span>High-usage limit</span></div>
+          </div>
+          <div class="meter">
+            <div class="meter-row"><span>Days of power left</span><b class="num">{{ daysLeft() ?? null | num: 1 }} / 14 days</b></div>
+            <div class="progress" role="progressbar" aria-label="Days of power left against a 14-day target"
+                 [attr.aria-valuenow]="pct(((daysLeft() ?? 0) / 14) * 100) | num: 0" aria-valuemin="0" aria-valuemax="100">
+              <span [style.width.%]="pct(((daysLeft() ?? 0) / 14) * 100)"
+                    [style.background]="lowBalance() ? 'var(--color-danger-solid)' : 'var(--color-brand-primary)'"></span>
+            </div>
+            <div class="meter-foot"><span>{{ data.balance()?.balance ?? null | num }} kWh</span><span>Low alert: {{ data.settings().low_balance_kwh | num: 0 }} kWh</span></div>
+          </div>
+          <div class="meter">
+            <div class="meter-row"><span>Readings this month</span><b class="num">{{ monthCoverage().recorded }} / {{ monthCoverage().elapsed }} days</b></div>
+            <div class="progress" role="progressbar" aria-label="Days with readings this month"
+                 [attr.aria-valuenow]="monthCoverage().pct | num: 0" aria-valuemin="0" aria-valuemax="100">
+              <span [style.width.%]="monthCoverage().pct" style="background: var(--color-brand-accent)"></span>
+            </div>
+            <div class="meter-foot"><span>{{ monthCoverage().pct | num: 0 }}% complete</span><span>{{ thisMonth | day: 'month' }}</span></div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Recent -->
+  <section class="grid-main">
+    <article class="card">
+      <div class="card-header">
+        <div><h2>Recent Readings</h2><p>Latest days from your daily log</p></div>
+        <a class="link" routerLink="/readings">View all <app-icon name="chevron-right" [size]="16" /></a>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Date</th><th class="r">08:30</th><th class="r">16:30</th><th class="r">Day</th><th class="r">Night</th><th class="r">24 h</th><th>Status</th></tr></thead>
+          <tbody>
+            @for (d of recent(); track d.date) {
+              <tr>
+                <td><strong>{{ d.date | day: 'long' }}</strong></td>
+                <td class="r num">{{ d.b0830 | num }}</td><td class="r num">{{ d.b1630 | num }}</td>
+                <td class="r num">{{ d.dayUnits | num }}</td><td class="r num">{{ d.nightUnits | num }}</td>
+                <td class="r num"><strong>{{ d.total | num }}</strong></td>
+                <td><app-status-badge [status]="d.status" /></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="empty">No readings yet. <a routerLink="/readings">Add your first reading.</a></td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card-header">
+        <div><h2>Recent Top-Ups</h2><p>Tokens loaded into the meter</p></div>
+        <a class="link" routerLink="/topups">View all <app-icon name="chevron-right" [size]="16" /></a>
+      </div>
+      <ul class="activity">
+        @for (t of recentTopups(); track t.id) {
+          <li>
+            <span class="icon-tile tile-green"><app-icon name="receipt" [size]="18" /></span>
+            <div>
+              <strong>+{{ t.units_added | num }} kWh loaded</strong>
+              <p>{{ t.amount_paid | num: 0 }} {{ data.settings().currency }}{{ t.method ? ' via ' + t.method : '' }}</p>
+              <small>{{ t.topup_date | day: 'long' }} · {{ t.topup_time }}</small>
+            </div>
+          </li>
+        } @empty {
+          <li class="none">No top-ups recorded yet.</li>
+        }
+      </ul>
+    </article>
+  </section>
+</div>

@@ -1,0 +1,125 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      <h1>Daily Log</h1>
+      <p>Enter only the remaining balance shown on the meter at 08:30 and 16:30. Everything else is calculated.</p>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="entry-title">
+    <div class="card-header">
+      <div>
+        <h2 id="entry-title">{{ existing() ? 'Edit reading' : 'New reading' }}</h2>
+        <p>{{ existing() ? 'A reading already exists for this date — saving will update it.' : 'Pick the date, then type the meter balances.' }}</p>
+      </div>
+      @if (existing()) { <span class="badge badge-info">Editing</span> }
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <div class="entry">
+        <div class="field">
+          <label for="reading_date">Date</label>
+          <input id="reading_date" class="input" type="date" formControlName="reading_date" [max]="today" required />
+        </div>
+        <div class="field">
+          <label for="b0830">Balance at 08:30</label>
+          <div class="input-unit">
+            <input id="b0830" class="input num" type="number" inputmode="decimal" step="0.01" min="0" formControlName="balance_0830" placeholder="e.g. 30.04" />
+            <span>kWh</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="b1630">Balance at 16:30</label>
+          <div class="input-unit">
+            <input id="b1630" class="input num" type="number" inputmode="decimal" step="0.01" min="0" formControlName="balance_1630" placeholder="e.g. 26.70" />
+            <span>kWh</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="remarks">Remarks <span class="muted">(optional)</span></label>
+          <input id="remarks" class="input" type="text" formControlName="remarks" maxlength="500" placeholder="e.g. Generator test" />
+        </div>
+      </div>
+
+      @if (form.hasError('atLeastOne') && form.touched) {
+        <p class="field"><span class="error" role="alert">Enter at least one balance (08:30 or 16:30).</span></p>
+      }
+      @if (form.controls.balance_0830.invalid || form.controls.balance_1630.invalid) {
+        <p class="field"><span class="error" role="alert">Balances must be between 0 and 999,999 kWh.</span></p>
+      }
+
+      <div class="preview" aria-live="polite">
+        <span>Day units (08:30 → 16:30): <b class="num">{{ preview().day | num }}</b> kWh</span>
+        @if (preview().topDay) { <span>includes day top-up <b class="num">+{{ preview().topDay | num }}</b> kWh</span> }
+        @if (preview().day !== null && preview().day! < 0) { <span class="error">Balance went up — record the top-up first.</span> }
+        <span>Night units appear once the next morning's 08:30 balance is entered.</span>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn-outline" type="button" (click)="form.controls.reading_date.setValue(today)">Today</button>
+        <button class="btn btn-primary" type="submit" [disabled]="saving()">
+          <app-icon name="check" [size]="18" />{{ saving() ? 'Saving…' : existing() ? 'Update reading' : 'Save reading' }}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div><h2>Log</h2><p>{{ rows().length }} {{ rows().length === 1 ? 'day' : 'days' }} shown, newest first</p></div>
+      <div class="filters">
+        <label class="sr-only" for="month">Month</label>
+        <select id="month" class="input" [value]="month()" (change)="month.set($any($event.target).value)">
+          <option value="all">All months</option>
+          @for (m of months(); track m) { <option [value]="m">{{ m | day: 'month' }}</option> }
+        </select>
+        <button class="btn btn-outline" type="button" (click)="exportCsv()" [disabled]="!rows().length">
+          <app-icon name="download" [size]="18" />Export CSV
+        </button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Date</th><th class="r">08:30</th><th class="r">16:30</th><th class="r">Top-up day</th><th class="r">Top-up night</th>
+            <th class="r">Day</th><th class="r">Night</th><th class="r">24 h</th><th class="r">Cost ({{ data.settings().currency }})</th>
+            <th>Status</th><th>Remarks</th><th class="r"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of rows(); track d.date) {
+            <tr [class.editing]="d.date === form.value.reading_date">
+              <td><strong>{{ d.date | day: 'long' }}</strong></td>
+              <td class="r num">{{ d.b0830 | num }}</td>
+              <td class="r num">{{ d.b1630 | num }}</td>
+              <td class="r num" [class.top]="d.topDay">{{ d.topDay ? '+' + (d.topDay | num) : '—' }}</td>
+              <td class="r num" [class.top]="d.topNight">{{ d.topNight ? '+' + (d.topNight | num) : '—' }}</td>
+              <td class="r num">{{ d.dayUnits | num }}</td>
+              <td class="r num">{{ d.nightUnits | num }}</td>
+              <td class="r num"><strong>{{ d.total | num }}</strong></td>
+              <td class="r num">{{ d.cost | num: 0 }}</td>
+              <td><app-status-badge [status]="d.status" /></td>
+              <td class="remarks" [attr.title]="d.reading?.remarks">{{ d.reading?.remarks || '' }}</td>
+              <td>
+                <div class="actions">
+                  @if (d.reading?.id; as id) {
+                    @if (confirmDelete() === id) {
+                      <button class="btn btn-danger btn-sm" type="button" (click)="remove(id)">Delete</button>
+                      <button class="btn btn-ghost btn-sm" type="button" (click)="confirmDelete.set(null)">Cancel</button>
+                    } @else {
+                      <button class="btn btn-ghost btn-icon btn-sm" type="button" (click)="edit(d)" [attr.aria-label]="'Edit ' + d.date"><app-icon name="edit" [size]="16" /></button>
+                      <button class="btn btn-ghost btn-icon btn-sm" type="button" (click)="confirmDelete.set(id)" [attr.aria-label]="'Delete ' + d.date"><app-icon name="trash" [size]="16" /></button>
+                    }
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="12" class="empty">No readings yet. Use the form above to add your first one.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>

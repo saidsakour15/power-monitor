@@ -1,0 +1,110 @@
+<a class="skip-link" href="#main">Skip to content</a>
+
+<div class="app" [class.collapsed]="collapsed() && !isMobile()" [class.mobile]="isMobile()" [class.open]="mobileOpen()">
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation" [attr.inert]="isMobile() && !mobileOpen() ? '' : null">
+    <div class="brand">
+      <span class="logo"><app-icon name="bolt" [size]="22" [stroke]="2.2" /></span>
+      <span class="brand-text">
+        <strong>PowerMonitor</strong>
+        <small>Electricity tracker</small>
+      </span>
+      @if (isMobile()) {
+        <button class="btn btn-ghost btn-icon close" type="button" (click)="mobileOpen.set(false)" aria-label="Close menu">
+          <app-icon name="x" />
+        </button>
+      }
+    </div>
+
+    <nav class="nav">
+      @for (g of groups; track g.title) {
+        <div class="group">
+          <p class="group-title">{{ g.title }}</p>
+          @for (item of g.items; track item.link) {
+            <a class="nav-item" [routerLink]="item.link" routerLinkActive="active" ariaCurrentWhenActive="page"
+               [routerLinkActiveOptions]="{ exact: !!item.exact }" [attr.title]="collapsed() && !isMobile() ? item.label : null">
+              <app-icon [name]="item.icon" />
+              <span class="label">{{ item.label }}</span>
+              @if (item.link === '/readings' && checkCount()) {
+                <span class="count" [attr.aria-label]="checkCount() + ' days need checking'">{{ checkCount() }}</span>
+              }
+            </a>
+          }
+        </div>
+      }
+    </nav>
+
+    <div class="user">
+      @if (auth.avatarUrl(); as url) {
+        <img class="avatar" [src]="url" alt="" referrerpolicy="no-referrer" width="36" height="36" />
+      } @else {
+        <span class="avatar initials">{{ auth.initials() }}</span>
+      }
+      <span class="user-text">
+        <strong>{{ auth.displayName() }}</strong>
+        <small>{{ auth.user()?.email }}</small>
+      </span>
+      <button class="btn btn-ghost btn-icon btn-sm" type="button" (click)="signOut()" aria-label="Sign out" title="Sign out">
+        <app-icon name="logout" [size]="18" />
+      </button>
+    </div>
+  </aside>
+
+  @if (!isMobile()) {
+    <button class="collapse-btn" type="button" (click)="toggleSidebar()" [attr.aria-expanded]="!collapsed()"
+            aria-controls="sidebar" [attr.aria-label]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'">
+      <app-icon [name]="collapsed() ? 'chevron-right' : 'chevron-left'" [size]="16" [stroke]="2.2" />
+    </button>
+  }
+
+  @if (isMobile() && mobileOpen()) {
+    <div class="backdrop" (click)="mobileOpen.set(false)" aria-hidden="true"></div>
+  }
+
+  <div class="main">
+    <header class="topbar">
+      @if (isMobile()) {
+        <button class="btn btn-ghost btn-icon" type="button" (click)="toggleSidebar()" aria-controls="sidebar"
+                [attr.aria-expanded]="mobileOpen()" aria-label="Open menu">
+          <app-icon name="menu" />
+        </button>
+      }
+      <div class="meter-chip">
+        <app-icon name="gauge" [size]="18" />
+        <span>{{ data.settings().facility_name }}</span>
+        @if (data.settings().meter_number) { <small>· {{ data.settings().meter_number }}</small> }
+      </div>
+      <div class="spacer"></div>
+      <a class="btn btn-primary" routerLink="/readings">
+        <app-icon name="plus" [size]="18" [stroke]="2.2" /><span class="hide-sm">Add Reading</span>
+      </a>
+      <a class="btn btn-outline hide-xs" routerLink="/topups">
+        <app-icon name="wallet" [size]="18" /><span class="hide-sm">Top-Up</span>
+      </a>
+      <button class="btn btn-ghost btn-icon" type="button" (click)="theme.toggle()"
+              [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">
+        <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
+      </button>
+    </header>
+
+    <main id="main" tabindex="-1">
+      @if (data.loadError()) {
+        <div class="page"><div class="alert alert-danger" role="alert">
+          <app-icon name="alert" />
+          <div><strong>Couldn't load your data.</strong> {{ data.loadError() }}
+            <button class="btn btn-sm btn-outline" type="button" (click)="data.load(true)" style="margin-left:8px">Retry</button></div>
+        </div></div>
+      }
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<div class="toasts" aria-live="polite" aria-atomic="false">
+  @for (t of toast.toasts(); track t.id) {
+    <div class="toast" [class]="'toast toast-' + t.kind" role="status">
+      <app-icon [name]="t.kind === 'error' ? 'alert' : 'check'" [size]="18" />
+      <span>{{ t.text }}</span>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" (click)="toast.dismiss(t.id)" aria-label="Dismiss"><app-icon name="x" [size]="16" /></button>
+    </div>
+  }
+</div>
